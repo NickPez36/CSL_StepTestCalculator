@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canoe Slalom Lactate Threshold Calculator</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Regression.js for polynomial curve fitting -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/regression/2.0.1/regression.min.js"></script>
+    <!-- Chart.js for visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style for table inputs */
+        #dataTable input {
+            width: 100%;
+            padding: 0.5rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.375rem;
+            text-align: center;
+        }
+         #dataTable input:focus {
+            outline: 2px solid #3b82f6;
+            outline-offset: -1px;
+            border-color: #3b82f6;
+        }
+        .toggle-btn {
+            transition: all 0.2s ease-in-out;
+        }
+        .toggle-btn-active {
+            background-color: #3b82f6;
+            color: white;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-6xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Canoe Slalom Lactate Threshold Calculator</h1>
+            <p class="mt-2 text-lg text-gray-600">Analyze step test data to determine LT1 and LT2 thresholds.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Left Column: Inputs and Results -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-2">1. Input Data</h2>
+                
+                <div class="mb-4">
+                    <label class="font-semibold text-gray-700">Protocol Type:</label>
+                    <div id="tableTypeToggle" class="mt-2 flex bg-gray-200 rounded-lg p-1">
+                        <button data-type="hr" class="toggle-btn toggle-btn-active flex-1 py-1 px-2 text-sm rounded-md">HR Based</button>
+                        <button data-type="speed" class="toggle-btn flex-1 py-1 px-2 text-sm rounded-md">Speed Based</button>
+                        <button data-type="sr" class="toggle-btn flex-1 py-1 px-2 text-sm rounded-md">Stroke Rate Based</button>
+                    </div>
+                </div>
+
+                <p class="text-sm text-gray-600 mb-4">You can navigate the table with arrow keys and paste data from a spreadsheet.</p>
+                <div class="overflow-x-auto">
+                    <table id="dataTable" class="min-w-full text-sm">
+                        <thead class="bg-gray-50">
+                            <tr id="tableHeaderRow">
+                                <!-- Headers will be dynamically inserted here -->
+                            </tr>
+                        </thead>
+                        <tbody id="dataBody">
+                            <!-- Rows will be inserted here by JS -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex space-x-2 mt-4">
+                    <button id="addRowBtn" class="bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition-all duration-300 text-xs">Add Row</button>
+                    <button id="removeRowBtn" class="bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg hover:bg-gray-300 transition-all duration-300 text-xs">Remove Last Row</button>
+                </div>
+
+                <button id="calculateBtn" class="mt-6 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-all duration-300 shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                    Calculate Thresholds
+                </button>
+                
+                <div id="results" class="mt-8 hidden">
+                    <h2 class="text-2xl font-semibold mb-4 border-b pb-2">2. Calculated Thresholds</h2>
+                    <div class="space-y-6">
+                        <!-- LT1 Result Card -->
+                        <div class="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <h3 class="font-bold text-lg text-blue-800">Lactate Threshold 1 (LT1)</h3>
+                            <p class="text-sm text-gray-500 mb-2">Calculated using the Lowest Lactate + 0.4 mmol/L method.</p>
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Heart Rate</p>
+                                    <p id="lt1_hr" class="text-xl font-semibold">-</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Speed (m/s)</p>
+                                    <p id="lt1_speed" class="text-xl font-semibold">-</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Lactate (mmol/L)</p>
+                                    <p id="lt1_lactate" class="text-xl font-semibold">-</p>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- LT2 Result Card -->
+                        <div class="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <h3 class="font-bold text-lg text-red-800">Lactate Threshold 2 (LT2)</h3>
+                            <p class="text-sm text-gray-500 mb-2">Calculated using the Modified DMax method (Bishop et al., 1998).</p>
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Heart Rate</p>
+                                    <p id="lt2_hr" class="text-xl font-semibold">-</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Speed (m/s)</p>
+                                    <p id="lt2_speed" class="text-xl font-semibold">-</p>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-medium text-gray-500">Lactate (mmol/L)</p>
+                                    <p id="lt2_lactate" class="text-xl font-semibold">-</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                 <div id="error" class="mt-4 text-red-600 font-medium hidden"></div>
+            </div>
+
+            <!-- Right Column: Chart -->
+            <div class="bg-white p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4">Lactate Curve Visualization</h2>
+                <div class="mb-4">
+                     <div id="chartViewToggle" class="mt-2 flex bg-gray-200 rounded-lg p-1">
+                        <button data-type="lactate" class="toggle-btn toggle-btn-active flex-1 py-1 px-2 text-sm rounded-md">Speed vs Lactate</button>
+                        <button data-type="hr" class="toggle-btn flex-1 py-1 px-2 text-sm rounded-md">Speed vs HR</button>
+                        <button data-type="sr" class="toggle-btn flex-1 py-1 px-2 text-sm rounded-md">Speed vs Stroke Rate</button>
+                    </div>
+                </div>
+                <div class="relative h-[450px]">
+                    <canvas id="lactateChart"></canvas>
+                </div>
+                 <div id="fixedLactateResults" class="mt-8 hidden">
+                    <h2 class="text-2xl font-semibold mb-4 border-t pt-4">3. Key Lactate Points</h2>
+                    <p class="text-sm text-gray-600 mb-4">Speed and Heart Rate values interpolated from the curve at fixed lactate levels.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                        <!-- 2 mmol/L Card -->
+                        <div class="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <h4 class="font-bold text-lg text-gray-700">2.0 mmol/L</h4>
+                            <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Heart Rate</p>
+                                <p id="hr_2mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                            <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Speed (m/s)</p>
+                                <p id="speed_2mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                        </div>
+                        <!-- 4 mmol/L Card -->
+                        <div class="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <h4 class="font-bold text-lg text-gray-700">4.0 mmol/L</h4>
+                            <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Heart Rate</p>
+                                <p id="hr_4mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                            <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Speed (m/s)</p>
+                                <p id="speed_4mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                        </div>
+                        <!-- 6 mmol/L Card -->
+                        <div class="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <h4 class="font-bold text-lg text-gray-700">6.0 mmol/L</h4>
+                            <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Heart Rate</p>
+                                <p id="hr_6mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                             <div class="mt-2">
+                                <p class="text-sm font-medium text-gray-500">Speed (m/s)</p>
+                                <p id="speed_6mmol" class="text-xl font-semibold">-</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const calculateBtn = document.getElementById('calculateBtn');
+        const resultsDiv = document.getElementById('results');
+        const errorDiv = document.getElementById('error');
+        const dataBody = document.getElementById('dataBody');
+        const addRowBtn = document.getElementById('addRowBtn');
+        const removeRowBtn = document.getElementById('removeRowBtn');
+        const fixedLactateResultsDiv = document.getElementById('fixedLactateResults');
+        const tableHeaderRow = document.getElementById('tableHeaderRow');
+        const tableTypeToggleContainer = document.getElementById('tableTypeToggle');
+        const chartViewToggleContainer = document.getElementById('chartViewToggle');
+        
+        let lactateChart = null;
+        let currentTableType = 'hr';
+        let currentChartType = 'lactate';
+        let lastCalculationData = null;
+
+        const tableConfigs = {
+            hr: {
+                headers: ['Step', 'HR Planned (BPM)', 'HR Achieved (BPM)', 'Speed (m/s)', 'Lactate (mmol)', 'Stroke Rate (spm)'],
+                classes: ['', '', 'hr', 'speed', 'lactate', 'sr']
+            },
+            speed: {
+                headers: ['Step', 'Speed Planned (m/s)', 'Speed Achieved (m/s)', 'Heart Rate (BPM)', 'Lactate (mmol)', 'Stroke Rate (spm)'],
+                classes: ['', '', 'speed', 'hr', 'lactate', 'sr']
+            },
+            sr: {
+                headers: ['Step', 'SR Planned (spm)', 'SR Achieved (spm)', 'Speed (m/s)', 'Lactate (mmol)', 'Heart Rate (BPM)'],
+                classes: ['', '', 'sr', 'speed', 'lactate', 'hr']
+            }
+        };
+
+        function updateTableHeaders(type) {
+            const config = tableConfigs[type];
+            tableHeaderRow.innerHTML = config.headers.map(h => `<th class="p-2 font-semibold text-gray-600">${h}</th>`).join('');
+        }
+
+        function createRow(stepNumber) {
+            const row = document.createElement('tr');
+            const config = tableConfigs[currentTableType];
+            let cells = `<td class="p-1"><input type="text" value="${stepNumber}" readonly class="bg-gray-100"></td>`;
+            for (let i = 1; i < config.headers.length; i++) {
+                cells += `<td class="p-1"><input type="number" step="any" class="${config.classes[i] || ''}" placeholder="${config.headers[i].split(' ')[0]}"></td>`;
+            }
+            row.innerHTML = cells;
+            dataBody.appendChild(row);
+        }
+        
+        function updateMaxRow() {
+            const rowCount = dataBody.rows.length;
+            if (rowCount === 0) return;
+
+            // Reset all "Planned" inputs first
+            for (let i = 0; i < rowCount; i++) {
+                const row = dataBody.rows[i];
+                const plannedInput = row.cells[1].querySelector('input');
+                if (plannedInput.readOnly) {
+                    plannedInput.value = '';
+                    plannedInput.readOnly = false;
+                    plannedInput.type = 'number';
+                    plannedInput.classList.remove('bg-gray-100');
+                }
+            }
+
+            // Set the last row's "Planned" input to "Max"
+            const lastRow = dataBody.rows[rowCount - 1];
+            const lastPlannedInput = lastRow.cells[1].querySelector('input');
+            lastPlannedInput.type = 'text';
+            lastPlannedInput.value = 'Max';
+            lastPlannedInput.readOnly = true;
+            lastPlannedInput.classList.add('bg-gray-100');
+        }
+
+        function populateTable(rowCount) {
+            dataBody.innerHTML = '';
+            for (let i = 1; i <= rowCount; i++) {
+                createRow(i);
+            }
+            updateMaxRow();
+        }
+
+        tableTypeToggleContainer.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                tableTypeToggleContainer.querySelector('.toggle-btn-active').classList.remove('toggle-btn-active');
+                e.target.classList.add('toggle-btn-active');
+                currentTableType = e.target.dataset.type;
+                updateTableHeaders(currentTableType);
+                populateTable(dataBody.rows.length || 7);
+            }
+        });
+
+        chartViewToggleContainer.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON' && !e.target.disabled) {
+                chartViewToggleContainer.querySelector('.toggle-btn-active').classList.remove('toggle-btn-active');
+                e.target.classList.add('toggle-btn-active');
+                currentChartType = e.target.dataset.type;
+                renderChart();
+            }
+        });
+
+        addRowBtn.addEventListener('click', () => {
+            createRow(dataBody.rows.length + 1);
+            updateMaxRow();
+        });
+        removeRowBtn.addEventListener('click', () => {
+            if (dataBody.rows.length > 1) {
+                dataBody.removeChild(dataBody.lastChild);
+                updateMaxRow();
+            }
+        });
+
+        // --- Table Navigation and Paste Logic ---
+        dataBody.addEventListener('keydown', (e) => {
+            const target = e.target;
+            if (target.tagName !== 'INPUT' || target.readOnly) return;
+
+            const cell = target.parentElement;
+            const row = cell.parentElement;
+            const cellIndex = cell.cellIndex;
+            const rowIndex = row.rowIndex - 1;
+
+            let nextCell = null;
+
+            switch (e.key) {
+                case 'ArrowUp':
+                    if (rowIndex > 0) nextCell = dataBody.rows[rowIndex - 1].cells[cellIndex].querySelector('input');
+                    break;
+                case 'ArrowDown':
+                case 'Enter':
+                    if (rowIndex < dataBody.rows.length - 1) nextCell = dataBody.rows[rowIndex + 1].cells[cellIndex].querySelector('input');
+                    break;
+                case 'ArrowLeft':
+                    if (cellIndex > 1) nextCell = row.cells[cellIndex - 1].querySelector('input');
+                    break;
+                case 'ArrowRight':
+                    if (cellIndex < row.cells.length - 1) nextCell = row.cells[cellIndex + 1].querySelector('input');
+                    break;
+            }
+
+            if (nextCell && !nextCell.readOnly) {
+                e.preventDefault();
+                nextCell.focus();
+                nextCell.select();
+            }
+        });
+
+        dataBody.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const text = (e.clipboardData || window.clipboardData).getData('text');
+            const rows = text.split(/\r?\n/).filter(row => row.length > 0);
+            
+            const startCell = e.target.parentElement;
+            const startRow = startCell.parentElement;
+            const startCellIndex = startCell.cellIndex;
+            const startRowIndex = startRow.rowIndex - 1;
+
+            rows.forEach((rowText, rowIndex) => {
+                const cells = rowText.split('\t');
+                const targetRowIndex = startRowIndex + rowIndex;
+                if (targetRowIndex < dataBody.rows.length) {
+                    cells.forEach((cellText, cellIndex) => {
+                        const targetCellIndex = startCellIndex + cellIndex;
+                        const targetRow = dataBody.rows[targetRowIndex];
+                        if (targetCellIndex < targetRow.cells.length) {
+                            const input = targetRow.cells[targetCellIndex].querySelector('input');
+                            if(input && !input.readOnly) input.value = cellText;
+                        }
+                    });
+                }
+            });
+        });
+        
+        calculateBtn.addEventListener('click', () => {
+            try {
+                // 1. PARSE DATA FROM TABLE
+                const parsedData = [];
+                let hasSrData = true;
+                for (let row of dataBody.rows) {
+                    const hr = parseFloat(row.querySelector('.hr')?.value);
+                    const speed = parseFloat(row.querySelector('.speed')?.value);
+                    const lactate = parseFloat(row.querySelector('.lactate')?.value);
+                    
+                    if (!isNaN(hr) && !isNaN(speed) && !isNaN(lactate)) {
+                        const srVal = parseFloat(row.querySelector('.sr')?.value);
+                        if (isNaN(srVal)) {
+                            hasSrData = false;
+                        }
+                        parsedData.push({ hr, speed, lactate, sr: srVal });
+                    }
+                }
+                
+                if (parsedData.length < 5) {
+                    throw new Error("Not enough valid data points. A minimum of 5 points are required for this analysis.");
+                }
+                
+                parsedData.sort((a, b) => a.speed - b.speed);
+
+                // 2. POLYNOMIAL REGRESSION
+                const speedLactateRegression = regression.polynomial(parsedData.map(d => [d.speed, d.lactate]), { order: 3 });
+                const speedHrRegression = regression.polynomial(parsedData.map(d => [d.speed, d.hr]), { order: 3 });
+                
+                let speedSrRegression = null;
+                if(hasSrData){
+                    speedSrRegression = regression.polynomial(parsedData.map(d => [d.speed, d.sr]), { order: 3 });
+                }
+
+                // 3. CALCULATE LT1
+                const minLactatePoint = parsedData.reduce((min, p) => p.lactate < min.lactate ? p : min, parsedData[0]);
+                const lt1Lactate = minLactatePoint.lactate + 0.4;
+                const searchStartSpeedForLt1 = minLactatePoint.speed;
+                
+                let lt1Speed = 0;
+                let minSpeedDiff = Infinity;
+                const speedRange = parsedData[parsedData.length-1].speed - parsedData[0].speed;
+                for (let s = searchStartSpeedForLt1; s <= parsedData[parsedData.length - 1].speed; s += speedRange/1000) {
+                     const predictedLactate = speedLactateRegression.predict(s)[1];
+                     const diff = Math.abs(predictedLactate - lt1Lactate);
+                     if (diff < minSpeedDiff) {
+                         minSpeedDiff = diff;
+                         lt1Speed = s;
+                     }
+                }
+                const lt1Hr = speedHrRegression.predict(lt1Speed)[1];
+
+                // 4. CALCULATE LT2
+                let modDmaxStartDataPoint = parsedData[0]; 
+                for (let i = 1; i < parsedData.length; i++) {
+                    if (parsedData[i].lactate - parsedData[i - 1].lactate > 0.4) {
+                        modDmaxStartDataPoint = parsedData[i - 1];
+                        break;
+                    }
+                }
+                const endPointDataPoint = parsedData[parsedData.length - 1];
+                const modStartPoint = {x: modDmaxStartDataPoint.speed, y: modDmaxStartDataPoint.lactate};
+                const endPoint = {x: endPointDataPoint.speed, y: endPointDataPoint.lactate};
+
+                let maxDistance = 0;
+                let lt2Point = { speed: 0, lactate: 0 };
+                 for (let s = modStartPoint.x; s <= endPoint.x; s += speedRange/1000) {
+                    const curveLactate = speedLactateRegression.predict(s)[1];
+                    const distance = perpendicularDistance({ x: s, y: curveLactate }, modStartPoint, endPoint);
+                    if (distance > maxDistance) {
+                        maxDistance = distance;
+                        lt2Point = { speed: s, lactate: curveLactate };
+                    }
+                }
+                const lt2Hr = speedHrRegression.predict(lt2Point.speed)[1];
+                
+                // 5. CALCULATE FIXED LACTATE POINTS
+                const fixedLactateTargets = [2, 4, 6];
+                const fixedLactateResultsData = {};
+                fixedLactateTargets.forEach(targetLactate => {
+                    let bestSpeed = 0;
+                    let minDiff = Infinity;
+                    for (let s = parsedData[0].speed; s <= parsedData[parsedData.length - 1].speed; s += speedRange / 1000) {
+                        const predictedLactate = speedLactateRegression.predict(s)[1];
+                        const diff = Math.abs(predictedLactate - targetLactate);
+                        if (diff < minDiff) {
+                            minDiff = diff;
+                            bestSpeed = s;
+                        }
+                    }
+                    fixedLactateResultsData[targetLactate] = {
+                        hr: speedHrRegression.predict(bestSpeed)[1].toFixed(0),
+                        speed: bestSpeed.toFixed(2)
+                    };
+                });
+                
+                // Store data for chart updates
+                lastCalculationData = {
+                    parsedData,
+                    regressions: {
+                        lactate: speedLactateRegression,
+                        hr: speedHrRegression,
+                        sr: speedSrRegression
+                    },
+                    thresholds: {
+                        lt1: {speed: lt1Speed, lactate: lt1Lactate}, 
+                        lt2: lt2Point,
+                        modDmaxLine: { start: modStartPoint, end: endPoint}
+                    }
+                };
+
+                // 6. DISPLAY RESULTS
+                displayResults({
+                    lt1: { hr: lt1Hr.toFixed(0), speed: lt1Speed.toFixed(2), lactate: lt1Lactate.toFixed(2) },
+                    lt2: { hr: lt2Hr.toFixed(0), speed: lt2Point.speed.toFixed(2), lactate: lt2Point.lactate.toFixed(2) }
+                });
+                displayFixedLactatePoints(fixedLactateResultsData);
+
+                // 7. RENDER CHART
+                const srToggleButton = chartViewToggleContainer.querySelector('button[data-type="sr"]');
+                srToggleButton.disabled = !hasSrData;
+                if(hasSrData){
+                    srToggleButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                } else {
+                    srToggleButton.classList.add('opacity-50', 'cursor-not-allowed');
+                }
+
+                currentChartType = 'lactate';
+                chartViewToggleContainer.querySelector('.toggle-btn-active').classList.remove('toggle-btn-active');
+                chartViewToggleContainer.querySelector('button[data-type="lactate"]').classList.add('toggle-btn-active');
+                renderChart();
+                
+                errorDiv.classList.add('hidden');
+                resultsDiv.classList.remove('hidden');
+                fixedLactateResultsDiv.classList.remove('hidden');
+
+            } catch (e) {
+                console.error(e);
+                errorDiv.textContent = `Error: ${e.message}`;
+                errorDiv.classList.remove('hidden');
+                resultsDiv.classList.add('hidden');
+                fixedLactateResultsDiv.classList.add('hidden');
+                lastCalculationData = null;
+            }
+        });
+
+        function perpendicularDistance(point, lineStart, lineEnd) {
+            const { x, y } = point;
+            const { x: x1, y: y1 } = lineStart;
+            const { x: x2, y: y2 } = lineEnd;
+            const A = y2 - y1;
+            const B = x1 - x2;
+            const C = -A * x1 - B * y1;
+            return Math.abs(A * x + B * y + C) / Math.sqrt(A * A + B * B);
+        }
+
+        function displayResults(thresholds) {
+            document.getElementById('lt1_hr').textContent = thresholds.lt1.hr;
+            document.getElementById('lt1_speed').textContent = thresholds.lt1.speed;
+            document.getElementById('lt1_lactate').textContent = thresholds.lt1.lactate;
+            document.getElementById('lt2_hr').textContent = thresholds.lt2.hr;
+            document.getElementById('lt2_speed').textContent = thresholds.lt2.speed;
+            document.getElementById('lt2_lactate').textContent = thresholds.lt2.lactate;
+        }
+
+        function displayFixedLactatePoints(results) {
+            document.getElementById('hr_2mmol').textContent = results[2].hr;
+            document.getElementById('speed_2mmol').textContent = results[2].speed;
+            document.getElementById('hr_4mmol').textContent = results[4].hr;
+            document.getElementById('speed_4mmol').textContent = results[4].speed;
+            document.getElementById('hr_6mmol').textContent = results[6].hr;
+            document.getElementById('speed_6mmol').textContent = results[6].speed;
+        }
+
+        function renderChart() {
+            if (!lastCalculationData) return;
+
+            const { parsedData, regressions, thresholds } = lastCalculationData;
+            const ctx = document.getElementById('lactateChart').getContext('2d');
+            
+            const datasets = [];
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: { display: true, text: 'Speed (m/s)', font: { size: 14 } }
+                    },
+                    y: {
+                         title: { display: true, font: { size: 14 } }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: {
+                            filter: function(legendItem, chartData) {
+                                return !legendItem.text.includes('Curve') && !legendItem.text.includes('Line');
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) { label += ': '; }
+                                label += `(${context.parsed.x.toFixed(2)}, ${context.parsed.y.toFixed(2)})`;
+                                return label;
+                            }
+                        }
+                    }
+                }
+            };
+            
+            const minSpeed = parsedData[0].speed;
+            const maxSpeed = parsedData[parsedData.length - 1].speed;
+            const speedRange = maxSpeed - minSpeed;
+
+            switch(currentChartType) {
+                case 'lactate':
+                    options.scales.y.title.text = 'Blood Lactate (mmol/L)';
+                    datasets.push(
+                        { label: 'Athlete Data', data: parsedData.map(d => ({ x: d.speed, y: d.lactate })), backgroundColor: 'rgba(0, 0, 0, 0.7)', pointRadius: 6, order: 0 },
+                        { label: '3rd Order Polynomial Curve', data: Array.from({length: 101}, (_, i) => minSpeed + i * speedRange/100).map(s => ({x: s, y: regressions.lactate.predict(s)[1]})), type: 'line', borderColor: 'rgba(54, 162, 235, 1)', borderWidth: 2, pointRadius: 0, order: 1 },
+                        { label: 'Line (for ModDMax)', data: [thresholds.modDmaxLine.start, thresholds.modDmaxLine.end], type: 'line', borderColor: 'rgba(153, 102, 255, 0.6)', borderDash: [5, 5], borderWidth: 2, pointRadius: 0, order: 2 },
+                        { label: 'LT1', data: [{ x: thresholds.lt1.speed, y: thresholds.lt1.lactate }], backgroundColor: 'rgba(75, 192, 192, 1)', borderColor: 'white', borderWidth: 2, pointRadius: 8, order: 3 },
+                        { label: 'LT2 (ModDMax)', data: [{ x: thresholds.lt2.speed, y: thresholds.lt2.lactate }], backgroundColor: 'rgba(255, 99, 132, 1)', borderColor: 'white', borderWidth: 2, pointRadius: 8, order: 4 }
+                    );
+                    break;
+                case 'hr':
+                    options.scales.y.title.text = 'Heart Rate (BPM)';
+                     datasets.push(
+                        { label: 'Athlete Data', data: parsedData.map(d => ({ x: d.speed, y: d.hr })), backgroundColor: 'rgba(0, 0, 0, 0.7)', pointRadius: 6 },
+                        { label: 'HR Curve', data: Array.from({length: 101}, (_, i) => minSpeed + i * speedRange/100).map(s => ({x: s, y: regressions.hr.predict(s)[1]})), type: 'line', borderColor: 'rgba(255, 99, 132, 1)', borderWidth: 2, pointRadius: 0 }
+                    );
+                    break;
+                case 'sr':
+                    options.scales.y.title.text = 'Stroke Rate (spm)';
+                    if (regressions.sr) {
+                         datasets.push(
+                            { label: 'Athlete Data', data: parsedData.map(d => ({ x: d.speed, y: d.sr })), backgroundColor: 'rgba(0, 0, 0, 0.7)', pointRadius: 6 },
+                            { label: 'SR Curve', data: Array.from({length: 101}, (_, i) => minSpeed + i * speedRange/100).map(s => ({x: s, y: regressions.sr.predict(s)[1]})), type: 'line', borderColor: 'rgba(75, 192, 192, 1)', borderWidth: 2, pointRadius: 0 }
+                        );
+                    }
+                    break;
+            }
+
+            if (lactateChart) {
+                lactateChart.destroy();
+            }
+
+            lactateChart = new Chart(ctx, {
+                type: 'scatter',
+                data: { datasets },
+                options: options
+            });
+        }
+        
+        // Initial setup
+        updateTableHeaders(currentTableType);
+        populateTable(7);
+    </script>
+</body>
+</html>
+
